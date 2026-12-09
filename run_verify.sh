@@ -31,7 +31,7 @@ cd "$DIR" || exit 1
 cp index.html "$DIR/logs/index.pre_verify.html"
 
 if [ "$MODE" = "daily" ]; then
-  SCOPE="Verify every card dated within the next 45 days (today through $(date -v+45d +%Y-%m-%d)). Skip a card only if it has BOTH a data-url and a data-verified within the last 3 days (cards dated 0-14 days out) or within the last 7 days (cards dated 15-45 days out); never skip a card that has a '~' date, no airtime, a 'confirm' note or no data-url. Work nearest-dated first: cards airing in the next 3 days, then the rest of the first 14 days, then 15-45 days out. Do not look further out than 45 days and do not add new events."
+  SCOPE="Verify every card dated within the next 45 days (today through $(date -v+45d +%Y-%m-%d)). Skip a card only if it has BOTH a data-url and a data-verified within the last 3 days (cards dated 0-14 days out) or within the last 7 days (cards dated 15-45 days out); never skip a card that has a '~' date, no airtime, a 'confirm' note or no data-url. A card whose date range includes today (e.g. Dec 1-25 while it is Dec 9) counts as inside the window. Work in this order: (1) cards with no data-verified stamp at all, nearest-dated first, (2) cards airing in the next 3 days, (3) the rest of the first 14 days, (4) 15-45 days out. Do not look further out than 45 days and do not add new events."
 else
   SCOPE="Verify EVERY card dated within the next 45 days (today through $(date -v+45d +%Y-%m-%d)), regardless of when it was last verified. For cards 46-60 days out (through $(date -v+60d +%Y-%m-%d)), verify only those with a '~' date, a TBD/approximate date, no airtime, a 'confirm' note, or no data-verified stamp."
 fi
