@@ -13,6 +13,7 @@ ERROR  = wrong on its face; push_to_github.sh refuses to push.
 WARN   = needs a human look; surfaced in the weekly audit.
 """
 import re, sys
+from html.parser import HTMLParser
 from datetime import date
 
 MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
@@ -58,15 +59,45 @@ def _items(html):
                re.sub(r"<[^>]+>", "", sub.group(1)).strip() if sub else "",
                re.sub(r"<[^>]+>", " ", net).strip())
 
+class _Depth(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.st = []; self.cols = {}
+    def handle_starttag(self, t, a):
+        if t == "div":
+            c = dict(a).get("class") or ""
+            if c in ("col col-sports", "col col-ent"):
+                self.cols[c] = len(self.st)
+            self.st.append(c)
+    def handle_endtag(self, t):
+        if t == "div" and self.st:
+            self.st.pop()
+
+def _structure(html):
+    """Both columns must sit directly inside .columns-wrapper (depth 1) and every div must close.
+    A card inserted mid-tag once pushed the whole Entertainment column out of the grid."""
+    a, b = html.find('<div class="columns-wrapper">'), html.find("<!-- end columns-wrapper -->")
+    if a < 0 or b < 0:
+        return [("ERROR", "columns-wrapper markers missing")]
+    p = _Depth(); p.feed(html[a:b])
+    out = []
+    for c in ("col col-sports", "col col-ent"):
+        if p.cols.get(c) != 1:
+            out.append(("ERROR", f"page structure broken: {c} is not directly inside columns-wrapper (unbalanced </div> or card cut mid-tag)"))
+    if p.st:
+        out.append(("ERROR", f"page structure broken: {len(p.st)} unclosed <div>"))
+    return out
+
 def lint(html, today=None):
     today = today or date.today()
-    out, seen = [], {}
+    out, seen = _structure(html), {}
     for mi, yr, col, css, attrs, d, title, sub, net in _items(html):
         tag = f"{d} | {title[:50]}"
         dm = re.match(r"~?\s*([A-Z][a-z]{2})[a-z]*\s+(\d{1,2})", d)
         # --- title problems
         if re.search(r"\bS20\d\d\b", title):
             out.append(("ERROR", f"year used as season number: {tag}"))
+        if re.match(r"[a-z](\s|['’‘])", title) or re.search(r"[—–-]Here$|\.\.\.$|…$", title):
+            out.append(("ERROR", f"fragment title (scraped headline): {tag}"))
         if title.endswith((",", ":", "-", "–", "—", "&")) or title.count('"') % 2:
             out.append(("ERROR", f"malformed title: {tag}"))
         # --- card whose only network is not on Fubo (Apple TV / Netflix / Prime / "not on Fubo")
