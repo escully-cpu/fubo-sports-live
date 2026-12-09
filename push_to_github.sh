@@ -35,6 +35,10 @@ fi
 # text, wrong weekday times, wrong month block ...). See lint_calendar.py.
 LINT_OUT=$(/usr/bin/python3 "$DIR/lint_calendar.py" index.html 2>&1)
 if [ $? -ne 0 ]; then
+  /bin/bash "$DIR/fix_lint.sh"
+  LINT_OUT=$(/usr/bin/python3 "$DIR/lint_calendar.py" index.html 2>&1)
+fi
+if [ $? -ne 0 ]; then
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] ABORT — lint errors, not pushing:" >> "$DIR/logs/push_error.log"
   echo "$LINT_OUT" | grep '^ERROR' >> "$DIR/logs/push_error.log"
   exit 1

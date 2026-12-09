@@ -142,6 +142,7 @@
     color: #555; min-width: 64px; padding-top: 1px;
   }
   .item-details .det-val { flex: 1; color: #ccc; }
+  .item-details .det-val a { color: inherit; text-decoration: underline; }
   .item-details .det-bullets { list-style: none; padding: 0; margin: 0; }
   .item-details .det-bullets li {
     position: relative; padding-left: 12px; margin-bottom: 3px; line-height: 1.5;
@@ -1476,9 +1477,18 @@ function parseEventDate(dateText, year) {
     if (pills)    rows.push('<div class="det-row"><div class="det-label">Plan</div><div class="det-val">' + pills + '</div></div>');
     var verified = item.getAttribute('data-verified');
     var vsrc = item.getAttribute('data-src');
-    var vtxt = (verified ? '\u2713 Verified ' + verified + (vsrc ? ' \u00b7 ' + vsrc : '') : 'Not yet verified')
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    rows.push('<div class="det-row"><div class="det-label">Verified</div><div class="det-val">' + vtxt + '</div></div>');
+    var vurl = item.getAttribute('data-url');
+    function vesc(t) { return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+    var vhtml = 'Not yet verified';
+    if (verified) {
+      vhtml = vesc('\u2713 Verified ' + verified);
+      if (vsrc) {
+        vhtml += ' \u00b7 ' + (vurl && /^https?:\/\//i.test(vurl)
+          ? '<a href="' + vesc(vurl) + '" target="_blank" rel="noopener noreferrer">' + vesc(vsrc) + '</a>'
+          : vesc(vsrc));
+      }
+    }
+    rows.push('<div class="det-row"><div class="det-label">Verified</div><div class="det-val">' + vhtml + '</div></div>');
 
     var d = document.createElement('div');
     d.className = 'item-details';
@@ -1492,7 +1502,8 @@ function parseEventDate(dateText, year) {
     chev.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M3 1 L7 5 L3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     item.appendChild(chev);
 
-    item.addEventListener('click', function() {
+    item.addEventListener('click', function(e) {
+      if (e.target.closest && e.target.closest('a')) return;
       var open = item.classList.toggle('is-open');
       if (open && !item.querySelector('.item-details')) {
         item.appendChild(buildDetails(item));

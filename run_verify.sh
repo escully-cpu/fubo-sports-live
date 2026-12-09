@@ -31,7 +31,7 @@ cd "$DIR" || exit 1
 cp index.html "$DIR/logs/index.pre_verify.html"
 
 if [ "$MODE" = "daily" ]; then
-  SCOPE="Verify every card dated within the next 45 days (today through $(date -v+45d +%Y-%m-%d)). Skip a card if its data-verified is within the last 3 days (cards dated 0-14 days out) or within the last 7 days (cards dated 15-45 days out), unless it has a '~' date, no airtime or a 'confirm' note. Work nearest-dated first: cards airing in the next 3 days, then the rest of the first 14 days, then 15-45 days out. Do not look further out than 45 days and do not add new events."
+  SCOPE="Verify every card dated within the next 45 days (today through $(date -v+45d +%Y-%m-%d)). Skip a card only if it has BOTH a data-url and a data-verified within the last 3 days (cards dated 0-14 days out) or within the last 7 days (cards dated 15-45 days out); never skip a card that has a '~' date, no airtime, a 'confirm' note or no data-url. Work nearest-dated first: cards airing in the next 3 days, then the rest of the first 14 days, then 15-45 days out. Do not look further out than 45 days and do not add new events."
 else
   SCOPE="Verify EVERY card dated within the next 45 days (today through $(date -v+45d +%Y-%m-%d)), regardless of when it was last verified. For cards 46-60 days out (through $(date -v+60d +%Y-%m-%d)), verify only those with a '~' date, a TBD/approximate date, no airtime, a 'confirm' note, or no data-verified stamp."
 fi
@@ -63,6 +63,13 @@ H2=$(sed -n '1,/<div class="columns-wrapper">/p' index.html | shasum)
 T1=$(sed -n '/<!-- end columns-wrapper -->/,$p' "$DIR/logs/index.pre_verify.html" | shasum)
 T2=$(sed -n '/<!-- end columns-wrapper -->/,$p' index.html | shasum)
 [ "$H1" != "$H2" ] || [ "$T1" != "$T2" ] && revert "page header/CSS/JS was modified"
-/usr/bin/python3 "$DIR/lint_calendar.py" index.html >> "$LOG" 2>&1 || revert "lint errors after verification"
+if ! /usr/bin/python3 "$DIR/lint_calendar.py" index.html >> "$LOG" 2>&1; then
+  /bin/bash "$DIR/fix_lint.sh"
+  # keep the run unless it introduced errors that were not already in the file before it started
+  /usr/bin/python3 "$DIR/lint_calendar.py" "$DIR/logs/index.pre_verify.html" 2>&1 | grep '^ERROR' | sort > /tmp/fubo_lint_before.txt
+  /usr/bin/python3 "$DIR/lint_calendar.py" index.html 2>&1 | grep '^ERROR' | sort > /tmp/fubo_lint_after.txt
+  NEW_ERRS=$(comm -13 /tmp/fubo_lint_before.txt /tmp/fubo_lint_after.txt | wc -l | tr -d ' ')
+  [ "$NEW_ERRS" -gt 0 ] && revert "run introduced $NEW_ERRS new lint error(s)"
+fi
 
 echo "=== [$(date '+%Y-%m-%d %H:%M:%S')] verify ($MODE) done: $CHANGED changed lines, $ITEMS_BEFORE -> $ITEMS_AFTER cards" >> "$LOG"
