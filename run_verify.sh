@@ -72,4 +72,34 @@ if ! /usr/bin/python3 "$DIR/lint_calendar.py" index.html >> "$LOG" 2>&1; then
   [ "$NEW_ERRS" -gt 0 ] && revert "run introduced $NEW_ERRS new lint error(s)"
 fi
 
+# ── Urgent pass: every card airing in the next 3 days (or running now) must carry a stamp
+# from the last 3 days. The main pass can miss cards (turn limit, ordering); this one cannot:
+# it gets the exact card list from verify_queue.py. Its own backup/lint check means a bad
+# urgent pass never discards the main pass's work.
+URGENT="$(/usr/bin/python3 "$DIR/verify_queue.py" 3)"
+if [ -n "$URGENT" ]; then
+  cp index.html "$DIR/logs/index.pre_urgent.html"
+  echo "[$(date '+%H:%M:%S')] urgent pass: $(echo "$URGENT" | wc -l | tr -d ' ') card(s)" >> "$LOG"
+  USCOPE="Verify ONLY these cards, every one of them, and stamp each (data-verified, data-src, data-url) even if nothing changes. If you cannot confirm a card, still stamp it and end its description with ' · confirm'. Do not look at any other card and do not add new events:
+$URGENT"
+  UPROMPT="$(/usr/bin/python3 - "$DIR/verify_prompt.md" "$TODAY" "$USCOPE" <<'PYEOF'
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+print(t.replace("{TODAY}", sys.argv[2]).replace("{MODE}", "urgent").replace("{SCOPE}", sys.argv[3]))
+PYEOF
+)"
+  "$CLAUDE_BIN" -p "$UPROMPT" --allowedTools "WebSearch,Read,Edit" --permission-mode acceptEdits --max-turns 120 >> "$LOG" 2>&1
+  UH1=$(sed -n '1,/<div class="columns-wrapper">/p' "$DIR/logs/index.pre_urgent.html" | shasum)
+  UH2=$(sed -n '1,/<div class="columns-wrapper">/p' index.html | shasum)
+  UT1=$(sed -n '/<!-- end columns-wrapper -->/,$p' "$DIR/logs/index.pre_urgent.html" | shasum)
+  UT2=$(sed -n '/<!-- end columns-wrapper -->/,$p' index.html | shasum)
+  UB=$(grep -o 'class="item' "$DIR/logs/index.pre_urgent.html" | wc -l | tr -d ' ')
+  UA=$(grep -o 'class="item' index.html | wc -l | tr -d ' ')
+  if ! /usr/bin/python3 "$DIR/lint_calendar.py" index.html >> "$LOG" 2>&1; then /bin/bash "$DIR/fix_lint.sh"; fi
+  if [ "$UH1" != "$UH2" ] || [ "$UT1" != "$UT2" ] || [ "$UA" -lt $((UB - 4)) ] || ! /usr/bin/python3 "$DIR/lint_calendar.py" index.html >> "$LOG" 2>&1; then
+    cp "$DIR/logs/index.pre_urgent.html" index.html
+    echo "[$(date '+%H:%M:%S')] urgent pass REVERTED (main pass kept)" >> "$LOG"
+  fi
+fi
+
 echo "=== [$(date '+%Y-%m-%d %H:%M:%S')] verify ($MODE) done: $CHANGED changed lines, $ITEMS_BEFORE -> $ITEMS_AFTER cards" >> "$LOG"

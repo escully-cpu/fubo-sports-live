@@ -103,6 +103,9 @@ def lint(html, today=None):
         # --- card whose only network is not on Fubo (Apple TV / Netflix / Prime / "not on Fubo")
         if re.search(r"not on fubo|^(apple tv|netflix|prime video|amazon)\b", net.strip(), re.I):
             out.append(("ERROR", f"network is not on Fubo: {tag}"))
+        # --- Prime Video / Amazon title filed under an add-on or network Fubo doesn't carry it on
+        if re.search(r"amazon mgm|prime video (premiere|original|exclusive)", sub, re.I) and re.search(r"mgm-e|starz-e|showtime-e", css):
+            out.append(("ERROR", f"Prime Video title filed as an add-on card: {tag}"))
         # --- truncated description (hard 100-char cut, no ending punctuation)
         if len(sub) == 100 and not sub.endswith((".", "!", "?", ")", "…")):
             out.append(("ERROR", f"description cut off mid-word: {tag}"))
